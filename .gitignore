@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+*.conf
+*.txt
+*.log
+*.pdf
+*.docx
+*.xlsx
+*.csv
+*.html
+!requirements.txt
+.DS_Store
