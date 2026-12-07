@@ -26,8 +26,8 @@ Construído para eliminar o trabalho manual em entregas de infraestrutura e SOC,
 
 ## 📸 Capturas de Tela
 
-### Panorama Executivo
-![Panorama Executivo](docs/screenshots/Preview1-2.png)
+### Visualização das Regras
+![Visualização das Regras](docs/screenshots/Preview1-2.png)
 
 ### Critérios do Score CIS
 ![Critérios do Score CIS](docs/screenshots/Preview%201.png)
