@@ -8,46 +8,100 @@ import pandas as pd
 
 
 def _safe_id(text: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_]", "_", text)
+    cleaned = re.sub(r"[^A-Za-z0-9_]", "_", str(text or "node"))
+    if not cleaned or cleaned[0].isdigit():
+        cleaned = f"N_{cleaned}"
+    return cleaned
+
+
+def _safe_label(text: str) -> str:
+    """Sanitiza textos para rótulos Mermaid v10/v11 evitando quebra de sintaxe."""
+    s = str(text or "").strip()
+    s = s.replace('"', "'")
+    s = s.replace("#", "").replace(";", ",")
+    s = s.replace("[", "(").replace("]", ")")
+    s = s.replace("{", "(").replace("}", ")")
+    s = s.replace("<", "&lt;").replace(">", "&gt;")
+    return s
 
 
 def build_mermaid_topology(parsed: dict) -> str:
-    fw_label = f"{parsed['hostname']}\\n({parsed['model']})"
-    lines = ["flowchart LR", f'    FW["🛡️ {fw_label}"]', "    style FW fill:#1f3a5f,stroke:#0f172a,color:#ffffff,stroke-width:2px"]
+    hostname = _safe_label(parsed.get("hostname", "FortiGate"))
+    model = _safe_label(parsed.get("model", "FortiGate"))
+    fw_ver = _safe_label(parsed.get("firmware_semver") or parsed.get("firmware", ""))
+    fw_label = f"FortiGate: {hostname}<br/>{model}" + (f" ({fw_ver})" if fw_ver else "")
 
-    wans = [i for i in parsed["interfaces"] if i["role"] == "wan" and i["status"] != "down"]
-    if parsed["sdwan"]["enabled"] and parsed["sdwan"]["members"]:
-        lines.append('    subgraph SDWAN["🌐 SD-WAN / Links Externos"]')
-        for m in parsed["sdwan"]["members"]:
-            nid = f"WAN_{_safe_id(m['interface'])}"
-            iface_obj = next((i for i in parsed["interfaces"] if i["name"] == m["interface"]), None)
-            ip_txt = iface_obj["ip"] if iface_obj else "DHCP/PPPoE"
-            lines.append(f'        {nid}["{m["interface"]}\\n{ip_txt}"]')
+    lines = [
+        "flowchart LR",
+        f'    FW["{fw_label}"]',
+        "    classDef fw fill:#1f3a5f,stroke:#0f172a,color:#ffffff,stroke-width:2px;",
+        "    classDef wan fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e,stroke-width:1.5px;",
+        "    classDef vlan fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.5px;",
+        "    classDef vip fill:#fef3c7,stroke:#d97706,color:#78350f,stroke-width:1.5px;",
+        "    classDef vpn fill:#ede9fe,stroke:#7c3aed,color:#4c1d95,stroke-width:1.5px;",
+        "    class FW fw;",
+    ]
+
+    wans = [i for i in parsed.get("interfaces", []) if i.get("role") == "wan" and i.get("status") != "down"]
+    sdwan = parsed.get("sdwan", {})
+
+    if sdwan.get("enabled") and sdwan.get("members"):
+        lines.append('    subgraph SDWAN["SD-WAN / Links Externos"]')
+        for idx, m in enumerate(sdwan["members"]):
+            if_name = m.get("interface", f"wan{idx + 1}")
+            nid = f"WAN_{idx}_{_safe_id(if_name)}"
+            iface_obj = next((i for i in parsed.get("interfaces", []) if i.get("name") == if_name), None)
+            ip_txt = _safe_label(iface_obj["ip"] if iface_obj and iface_obj.get("ip") else "DHCP/PPPoE")
+            lines.append(f'        {nid}["{_safe_label(if_name)}<br/>{ip_txt}"]:::wan')
             lines.append(f"        {nid} --> FW")
         lines.append("    end")
     elif wans:
-        lines.append('    subgraph WAN["🌐 Links WAN"]')
-        for w in wans:
-            nid = f"WAN_{_safe_id(w['name'])}"
-            lines.append(f'        {nid}["{w["name"]} ({w["alias"]})\\n{w["ip"]}"]')
+        lines.append('    subgraph WAN["Links WAN"]')
+        for idx, w in enumerate(wans):
+            nid = f"WAN_{idx}_{_safe_id(w.get('name', f'wan{idx}'))}"
+            alias_txt = f" ({_safe_label(w['alias'])})" if w.get("alias") and w["alias"] != w.get("name") else ""
+            ip_txt = _safe_label(w.get("ip") or "DHCP/PPPoE")
+            lines.append(f'        {nid}["{_safe_label(w.get("name", "wan"))}{alias_txt}<br/>{ip_txt}"]:::wan')
             lines.append(f"        {nid} --> FW")
         lines.append("    end")
 
-    if parsed["vlans"]:
-        lines.append('    subgraph VLANS["🏢 Segmentação Interna (VLANs)"]')
-        for v in parsed["vlans"][:20]:
-            nid = f"VL_{v['vlan_id']}_{_safe_id(v['name'])}"
-            lines.append(f'        {nid}["VLAN {v["vlan_id"]} - {v["alias"]}\\n{v["cidr"]}"]')
+    vlans = parsed.get("vlans", [])
+    if vlans:
+        lines.append('    subgraph VLANS["Segmentacao Interna - VLANs"]')
+        for idx, v in enumerate(vlans[:20]):
+            nid = f"VL_{idx}_{_safe_id(v.get('name', f'vl{idx}'))}"
+            vid = _safe_label(v.get("vlan_id", ""))
+            alias = _safe_label(v.get("alias") or v.get("name", "VLAN"))
+            cidr = _safe_label(v.get("cidr") or "N/D")
+            lines.append(f'        {nid}["VLAN {vid} - {alias}<br/>{cidr}"]:::vlan')
             lines.append(f"        FW --> {nid}")
         lines.append("    end")
 
-    if parsed["vips"]:
-        lines.append('    subgraph VIPS["🔀 Serviços Publicados (VIPs)"]')
-        for idx, vip in enumerate(parsed["vips"][:15]):
-            nid = f"VIP_{idx}_{_safe_id(vip['name'])}"
-            port_info = f":{vip['extport']}->{vip['mappedport']}" if vip["portforward"] == "enable" else " (NAT 1:1)"
-            lines.append(f'        {nid}["{vip["name"]}\\n{vip["extip"]} -> {vip["mappedip"]}{port_info}"]')
+    vips = parsed.get("vips", [])
+    if vips:
+        lines.append('    subgraph VIPS["Servicos Publicados - VIPs"]')
+        for idx, vip in enumerate(vips[:15]):
+            nid = f"VIP_{idx}_{_safe_id(vip.get('name', f'vip{idx}'))}"
+            vname = _safe_label(vip.get("name", f"VIP-{idx}"))
+            extip = _safe_label(vip.get("extip", "0.0.0.0"))
+            mappedip = _safe_label(vip.get("mappedip", "0.0.0.0"))
+            if vip.get("portforward") == "enable":
+                port_info = f":{_safe_label(vip.get('extport', ''))} → {_safe_label(vip.get('mappedport', ''))}"
+            else:
+                port_info = " (NAT 1:1)"
+            lines.append(f'        {nid}["{vname}<br/>{extip} → {mappedip}{port_info}"]:::vip')
             lines.append(f"        FW -.-> {nid}")
+        lines.append("    end")
+
+    vpns = parsed.get("vpns_p1", [])
+    if vpns:
+        lines.append('    subgraph VPNS["Tuneis IPsec VPN"]')
+        for idx, vpn in enumerate(vpns[:12]):
+            nid = f"VPN_{idx}_{_safe_id(vpn.get('name', f'vpn{idx}'))}"
+            vname = _safe_label(vpn.get("name", f"VPN-{idx}"))
+            remote = _safe_label(vpn.get("remote_gw") or vpn.get("remote-gw") or "Dialup")
+            lines.append(f'        {nid}["IPsec: {vname}<br/>Peer: {remote}"]:::vpn')
+            lines.append(f"        FW <--> {nid}")
         lines.append("    end")
 
     return "\n".join(lines)
@@ -65,17 +119,53 @@ def build_topology_png(parsed: dict) -> bytes:
     ax.set_ylim(0, rows + 1)
     ax.axis("off")
 
-    ax.text(6.0, rows + 0.65, f"Topologia Lógica — {parsed['hostname']} ({parsed['model']} | {parsed['firmware']})",
-            ha="center", va="center", fontsize=12, fontweight="bold", color="#1f3a5f")
+    ax.text(
+        6.0,
+        rows + 0.65,
+        f"Topologia Lógica — {parsed['hostname']} ({parsed['model']} | {parsed['firmware']})",
+        ha="center",
+        va="center",
+        fontsize=12,
+        fontweight="bold",
+        color="#1f3a5f",
+    )
 
     def draw_box(x, y, w, h, text, fc, ec, tc="#0f172a", fs=8, bold=False):
-        box = patches.FancyBboxPatch((x, y - h / 2), w, h, boxstyle="round,pad=0.06,rounding_size=0.12", facecolor=fc, edgecolor=ec, linewidth=1.3)
+        box = patches.FancyBboxPatch(
+            (x, y - h / 2),
+            w,
+            h,
+            boxstyle="round,pad=0.06,rounding_size=0.12",
+            facecolor=fc,
+            edgecolor=ec,
+            linewidth=1.3,
+        )
         ax.add_patch(box)
-        ax.text(x + w / 2, y, text, ha="center", va="center", fontsize=fs, color=tc, fontweight="bold" if bold else "normal")
+        ax.text(
+            x + w / 2,
+            y,
+            text,
+            ha="center",
+            va="center",
+            fontsize=fs,
+            color=tc,
+            fontweight="bold" if bold else "normal",
+        )
 
     fw_y = (rows + 0.3) / 2
     sdwan_lbl = "SD-WAN Ativo" if parsed["sdwan"]["enabled"] else "Roteamento Estático"
-    draw_box(4.45, fw_y, 3.1, 1.35, f"FORTIGATE\n{parsed['hostname']}\n{parsed['model']}\n({sdwan_lbl})", fc="#1f3a5f", ec="#0f172a", tc="#ffffff", fs=8.5, bold=True)
+    draw_box(
+        4.45,
+        fw_y,
+        3.1,
+        1.35,
+        f"FORTIGATE\n{parsed['hostname']}\n{parsed['model']}\n({sdwan_lbl})",
+        fc="#1f3a5f",
+        ec="#0f172a",
+        tc="#ffffff",
+        fs=8.5,
+        bold=True,
+    )
 
     if wans:
         step_l = (rows - 0.3) / len(wans)

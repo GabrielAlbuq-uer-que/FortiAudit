@@ -1,4 +1,5 @@
 import io
+import json
 from datetime import datetime
 
 import openpyxl
@@ -57,7 +58,6 @@ Estruture em:
         for line in resp.iter_lines(decode_unicode=True):
             if not line:
                 continue
-            import json
             data = json.loads(line)
             chunks.append(data.get("response", ""))
             if data.get("done"):
@@ -101,7 +101,14 @@ def _add_styled_table(doc: Document, headers: list[str], rows: list[list], statu
     doc.add_paragraph("")
 
 
-def build_docx_report(parsed: dict, audit: dict, client_name: str, topology_png: bytes, inter_vlan_df: pd.DataFrame, ai_summary: str = "") -> bytes:
+def build_docx_report(
+    parsed: dict,
+    audit: dict,
+    client_name: str,
+    topology_png: bytes,
+    inter_vlan_df: pd.DataFrame,
+    ai_summary: str = "",
+) -> bytes:
     doc = Document()
     now = datetime.now().strftime("%d/%m/%Y %H:%M")
     for section in doc.sections:
@@ -124,21 +131,42 @@ def build_docx_report(parsed: dict, audit: dict, client_name: str, topology_png:
 
     doc.add_heading("1. Identificação e Ciclo de Vida (Firmware / PSIRT)", level=1)
     fw = audit["deep_insights"]["firmware_check"]
-    _add_styled_table(doc, ["Campo", "Valor", "Campo", "Valor"], [
-        ["Hostname", parsed["hostname"], "Modelo", parsed["model"]],
-        ["Nº de Série", parsed["serial"], "Firmware", parsed["firmware"]],
-        ["Status da Branch", fw["branch_status"], "Base PSIRT", fw["advisories_updated_at"] or "—"],
-        ["Interfaces / VLANs", f"{len(parsed['interfaces'])} / {len(parsed['vlans'])}", "Políticas / VIPs / VPNs", f"{len(parsed['policies'])} / {len(parsed['vips'])} / {len(parsed['vpns_p1'])}"],
-    ])
+    _add_styled_table(
+        doc,
+        ["Campo", "Valor", "Campo", "Valor"],
+        [
+            ["Hostname", parsed["hostname"], "Modelo", parsed["model"]],
+            ["Nº de Série", parsed["serial"], "Firmware", parsed["firmware"]],
+            ["Status da Branch", fw["branch_status"], "Base PSIRT", fw["advisories_updated_at"] or "—"],
+            [
+                "Interfaces / VLANs",
+                f"{len(parsed['interfaces'])} / {len(parsed['vlans'])}",
+                "Políticas / VIPs / VPNs",
+                f"{len(parsed['policies'])} / {len(parsed['vips'])} / {len(parsed['vpns_p1'])}",
+            ],
+        ],
+    )
 
-    if ai_summary:
-        doc.add_heading("2. Parecer Executivo e Roadmap de Melhorias", level=1)
-        doc.add_paragraph(ai_summary)
+    if ai_summary and ai_summary.strip():
+        doc.add_heading("2. Resumo Executivo e Parecer do Analista", level=1)
+        for paragraph_line in ai_summary.strip().split("\n\n"):
+            doc.add_paragraph(paragraph_line.strip())
 
     doc.add_heading("3. Critérios de Validação do Score (CIS FortiGate)", level=1)
     _add_styled_table(
-        doc, ["ID", "Pilar", "Critério (Ref.)", "Status", "Pts", "Evidência"],
-        [[c["id"], c["pilar"], f"{c['criterio']} ({c['referencia']})", c["status"], f"{c['pontos_obtidos']:.1f}/{c['peso_max']}", c["evidencia"]] for c in audit["criteria"]],
+        doc,
+        ["ID", "Pilar", "Critério (Ref.)", "Status", "Pts", "Evidência"],
+        [
+            [
+                c["id"],
+                c["pilar"],
+                f"{c['criterio']} ({c['referencia']})",
+                c["status"],
+                f"{c['pontos_obtidos']:.1f}/{c['peso_max']}",
+                c["evidencia"],
+            ]
+            for c in audit["criteria"]
+        ],
         status_col=3,
     )
 
@@ -154,16 +182,22 @@ def build_docx_report(parsed: dict, audit: dict, client_name: str, topology_png:
         _add_styled_table(doc, cols, rows)
 
     doc.add_heading(f"5. Pontos de Atenção, Melhorias e Comandos CLI ({len(audit['findings'])} achados)", level=1)
+    if not audit["findings"]:
+        doc.add_paragraph("Nenhum ponto de atenção selecionado para este relatório.")
     for idx, f in enumerate(audit["findings"], 1):
         h = doc.add_heading(f"{idx}. [{f['severidade']}] {f['titulo']} — {f['categoria']}", level=2)
         for r in h.runs:
             r.font.size = Pt(11)
-        for lbl, val in [("Impacto para o negócio: ", f["linguagem_simples"]), ("Evidência técnica: ", f["detalhe_tecnico"]), ("Melhoria recomendada: ", f"{f['recomendacao']} (Ref.: {f['referencia']})")]:
+        for lbl, val in [
+            ("Impacto para o negócio: ", f["linguagem_simples"]),
+            ("Evidência técnica: ", f["detalhe_tecnico"]),
+            ("Melhoria recomendada: ", f"{f['recomendacao']} (Ref.: {f['referencia']})"),
+        ]:
             p = doc.add_paragraph()
             p.add_run(lbl).bold = True
-            p.add_run(val)
-        if f["correcao_cli"]:
-            r_cli = doc.add_paragraph().add_run(f["correcao_cli"])
+            p.add_run(str(val or ""))
+        if f.get("correcao_cli"):
+            r_cli = doc.add_paragraph().add_run(str(f["correcao_cli"]))
             r_cli.font.name = "Courier New"
             r_cli.font.size = Pt(8.5)
 
@@ -176,9 +210,24 @@ def _xml_esc(txt: str) -> str:
     return str(txt or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def build_pdf_report(parsed: dict, audit: dict, client_name: str, topology_png: bytes, inter_vlan_df: pd.DataFrame, ai_summary: str = "") -> bytes:
+def build_pdf_report(
+    parsed: dict,
+    audit: dict,
+    client_name: str,
+    topology_png: bytes,
+    inter_vlan_df: pd.DataFrame,
+    ai_summary: str = "",
+) -> bytes:
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=1.4 * cm, rightMargin=1.4 * cm, topMargin=1.5 * cm, bottomMargin=1.5 * cm, title=f"Auditoria FortiGate - {client_name}")
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=1.4 * cm,
+        rightMargin=1.4 * cm,
+        topMargin=1.5 * cm,
+        bottomMargin=1.5 * cm,
+        title=f"Auditoria FortiGate - {client_name}",
+    )
     styles = getSampleStyleSheet()
     navy = colors.HexColor("#1F3A5F")
 
@@ -187,35 +236,82 @@ def build_pdf_report(parsed: dict, audit: dict, client_name: str, topology_png: 
     s_body = ParagraphStyle("B", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#1E293B"))
     s_cell = ParagraphStyle("C", parent=styles["Normal"], fontSize=7.5, leading=9.5)
     s_cell_hdr = ParagraphStyle("CH", parent=styles["Normal"], fontSize=7.5, leading=9.5, textColor=colors.white, fontName="Helvetica-Bold")
-    s_code = ParagraphStyle("Code", parent=styles["Normal"], fontName="Courier", fontSize=7.5, leading=9.5, backColor=colors.HexColor("#0F172A"), textColor=colors.HexColor("#E2E8F0"), leftIndent=6, rightIndent=6, spaceBefore=4, spaceAfter=6, borderPadding=5)
+    s_code = ParagraphStyle(
+        "Code",
+        parent=styles["Normal"],
+        fontName="Courier",
+        fontSize=7.5,
+        leading=9.5,
+        backColor=colors.HexColor("#0F172A"),
+        textColor=colors.HexColor("#E2E8F0"),
+        leftIndent=6,
+        rightIndent=6,
+        spaceBefore=4,
+        spaceAfter=6,
+        borderPadding=5,
+    )
 
     now = datetime.now().strftime("%d/%m/%Y %H:%M")
     story = [
         Paragraph(f"Documentação e Auditoria FortiGate — {_xml_esc(client_name)}", s_title),
-        Paragraph(f"<b>Data:</b> {now} &nbsp;|&nbsp; <b>Score:</b> {audit['score']}/100 ({_xml_esc(audit['grade'])}) &nbsp;|&nbsp; <b>Cobertura:</b> {audit['cobertura_pct']}%", s_body),
+        Paragraph(
+            f"<b>Data:</b> {now} &nbsp;|&nbsp; <b>Score:</b> {audit['score']}/100 ({_xml_esc(audit['grade'])}) "
+            f"&nbsp;|&nbsp; <b>Cobertura:</b> {audit['cobertura_pct']}%",
+            s_body,
+        ),
         Paragraph(f"<b>Memória de Cálculo:</b> {_xml_esc(audit['formula_texto'])}", s_body),
         Spacer(1, 8),
     ]
 
     fw = audit["deep_insights"]["firmware_check"]
     story.append(Paragraph("1. Identificação do Equipamento e Ciclo de Vida", s_h2))
-    t_id = Table([
-        [Paragraph("Hostname", s_cell_hdr), Paragraph(_xml_esc(parsed["hostname"]), s_cell), Paragraph("Modelo", s_cell_hdr), Paragraph(_xml_esc(parsed["model"]), s_cell)],
-        [Paragraph("Nº de Série", s_cell_hdr), Paragraph(_xml_esc(parsed["serial"]), s_cell), Paragraph("Firmware", s_cell_hdr), Paragraph(_xml_esc(parsed["firmware"]), s_cell)],
-        [Paragraph("Branch / EoS", s_cell_hdr), Paragraph(_xml_esc(fw["branch_status"]), s_cell), Paragraph("CVEs Críticos Ativos", s_cell_hdr), Paragraph(str(len(fw["active_critical_cves"])), s_cell)],
-    ], colWidths=[3.0 * cm, 6.1 * cm, 3.2 * cm, 5.9 * cm])
-    t_id.setStyle(TableStyle([("BACKGROUND", (0, 0), (0, -1), navy), ("BACKGROUND", (2, 0), (2, -1), navy), ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")), ("PADDING", (0, 0), (-1, -1), 5)]))
+    t_id = Table(
+        [
+            [Paragraph("Hostname", s_cell_hdr), Paragraph(_xml_esc(parsed["hostname"]), s_cell), Paragraph("Modelo", s_cell_hdr), Paragraph(_xml_esc(parsed["model"]), s_cell)],
+            [Paragraph("Nº de Série", s_cell_hdr), Paragraph(_xml_esc(parsed["serial"]), s_cell), Paragraph("Firmware", s_cell_hdr), Paragraph(_xml_esc(parsed["firmware"]), s_cell)],
+            [Paragraph("Branch / EoS", s_cell_hdr), Paragraph(_xml_esc(fw["branch_status"]), s_cell), Paragraph("CVEs Críticos Ativos", s_cell_hdr), Paragraph(str(len(fw["active_critical_cves"])), s_cell)],
+        ],
+        colWidths=[3.0 * cm, 6.1 * cm, 3.2 * cm, 5.9 * cm],
+    )
+    t_id.setStyle(
+        TableStyle([
+            ("BACKGROUND", (0, 0), (0, -1), navy),
+            ("BACKGROUND", (2, 0), (2, -1), navy),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+            ("PADDING", (0, 0), (-1, -1), 5),
+        ])
+    )
     story += [t_id, Spacer(1, 8)]
 
-    if ai_summary:
-        story += [Paragraph("2. Parecer Executivo e Roadmap", s_h2), Paragraph(_xml_esc(ai_summary).replace("\n", "<br/>"), s_body), Spacer(1, 6)]
+    if ai_summary and ai_summary.strip():
+        story += [
+            Paragraph("2. Resumo Executivo e Parecer do Analista", s_h2),
+            Paragraph(_xml_esc(ai_summary.strip()).replace("\n", "<br/>"), s_body),
+            Spacer(1, 6),
+        ]
 
     story.append(Paragraph("3. Critérios de Validação do Score (CIS FortiGate)", s_h2))
-    st_bg = {"Aprovado": colors.HexColor("#BBF7D0"), "Parcial": colors.HexColor("#FDE68A"), "Reprovado": colors.HexColor("#FECACA"), "Não avaliado": colors.HexColor("#E2E8F0")}
+    st_bg = {
+        "Aprovado": colors.HexColor("#BBF7D0"),
+        "Parcial": colors.HexColor("#FDE68A"),
+        "Reprovado": colors.HexColor("#FECACA"),
+        "Não avaliado": colors.HexColor("#E2E8F0"),
+    }
     crit_rows = [[Paragraph(h, s_cell_hdr) for h in ["ID", "Critério (Ref.)", "Status", "Pontos", "Evidência"]]]
-    t_style = [("BACKGROUND", (0, 0), (-1, 0), navy), ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("PADDING", (0, 0), (-1, -1), 4)]
+    t_style = [
+        ("BACKGROUND", (0, 0), (-1, 0), navy),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("PADDING", (0, 0), (-1, -1), 4),
+    ]
     for r_idx, c in enumerate(audit["criteria"], start=1):
-        crit_rows.append([Paragraph(f"<b>{c['id']}</b>", s_cell), Paragraph(f"<b>{_xml_esc(c['criterio'])}</b> ({_xml_esc(c['referencia'])})", s_cell), Paragraph(f"<b>{_xml_esc(c['status'])}</b>", s_cell), Paragraph(f"{c['pontos_obtidos']:.1f}/{c['peso_max']}", s_cell), Paragraph(_xml_esc(c["evidencia"]), s_cell)])
+        crit_rows.append([
+            Paragraph(f"<b>{c['id']}</b>", s_cell),
+            Paragraph(f"<b>{_xml_esc(c['criterio'])}</b> ({_xml_esc(c['referencia'])})", s_cell),
+            Paragraph(f"<b>{_xml_esc(c['status'])}</b>", s_cell),
+            Paragraph(f"{c['pontos_obtidos']:.1f}/{c['peso_max']}", s_cell),
+            Paragraph(_xml_esc(c["evidencia"]), s_cell),
+        ])
         if c["status"] in st_bg:
             t_style.append(("BACKGROUND", (2, r_idx), (2, r_idx), st_bg[c["status"]]))
     t_crit = Table(crit_rows, colWidths=[1.2 * cm, 5.2 * cm, 2.2 * cm, 1.8 * cm, 7.8 * cm], repeatRows=1)
@@ -226,14 +322,23 @@ def build_pdf_report(parsed: dict, audit: dict, client_name: str, topology_png: 
         story += [RLImage(io.BytesIO(topology_png), width=17.8 * cm, height=8.2 * cm, kind="proportional"), Spacer(1, 8)]
 
     story.append(Paragraph(f"5. Auditoria Profunda, CVEs e Plano de Melhorias ({len(audit['findings'])})", s_h2))
+    if not audit["findings"]:
+        story.append(Paragraph("Nenhum ponto de atenção selecionado para este relatório.", s_body))
     sev_hex = {"Crítica": "#991B1B", "Alta": "#DC2626", "Média": "#B45309", "Baixa": "#1D4ED8"}
     for idx, f in enumerate(audit["findings"], 1):
         col_h = sev_hex.get(f["severidade"], "#334155")
-        story.append(Paragraph(f"<font color='{col_h}'><b>[{_xml_esc(f['severidade'])}]</b></font> <b>{idx}. {_xml_esc(f['titulo'])}</b> <font color='#64748B'>({_xml_esc(f['categoria'])} • {_xml_esc(f['referencia'])})</font>", s_body))
+        story.append(
+            Paragraph(
+                f"<font color='{col_h}'><b>[{_xml_esc(f['severidade'])}]</b></font> "
+                f"<b>{idx}. {_xml_esc(f['titulo'])}</b> "
+                f"<font color='#64748B'>({_xml_esc(f['categoria'])} • {_xml_esc(f['referencia'])})</font>",
+                s_body,
+            )
+        )
         story.append(Paragraph(f"<b>Impacto:</b> {_xml_esc(f['linguagem_simples'])}", s_body))
         story.append(Paragraph(f"<b>Evidência:</b> {_xml_esc(f['detalhe_tecnico'])}", s_body))
         story.append(Paragraph(f"<b>Recomendação:</b> {_xml_esc(f['recomendacao'])}", s_body))
-        if f["correcao_cli"]:
+        if f.get("correcao_cli"):
             story.append(Paragraph(_xml_esc(f["correcao_cli"]).replace("\n", "<br/>"), s_code))
         story.append(Spacer(1, 5))
 
@@ -241,7 +346,13 @@ def build_pdf_report(parsed: dict, audit: dict, client_name: str, topology_png: 
     return buf.getvalue()
 
 
-def build_excel_report(parsed: dict, audit: dict, client_name: str, inter_vlan_df: pd.DataFrame) -> bytes:
+def build_excel_report(
+    parsed: dict,
+    audit: dict,
+    client_name: str,
+    inter_vlan_df: pd.DataFrame,
+    ai_summary: str = "",
+) -> bytes:
     wb = openpyxl.Workbook()
     header_fill, header_font = PatternFill("solid", fgColor="1F3A5F"), Font(color="FFFFFF", bold=True)
     status_fills = {
@@ -254,35 +365,95 @@ def build_excel_report(parsed: dict, audit: dict, client_name: str, inter_vlan_d
     def style_sheet(ws, headers, rows, badge_col=None):
         ws.append(headers)
         for c in range(1, len(headers) + 1):
-            ws.cell(1, c).fill, ws.cell(1, c).font, ws.cell(1, c).alignment = header_fill, header_font, Alignment(horizontal="left", vertical="center")
+            ws.cell(1, c).fill = header_fill
+            ws.cell(1, c).font = header_font
+            ws.cell(1, c).alignment = Alignment(horizontal="left", vertical="center")
         for r_idx, row in enumerate(rows, start=2):
             ws.append(row)
             if badge_col and row[badge_col - 1] in status_fills:
-                ws.cell(r_idx, badge_col).fill, ws.cell(r_idx, badge_col).font = status_fills[row[badge_col - 1]], Font(bold=True)
+                ws.cell(r_idx, badge_col).fill = status_fills[row[badge_col - 1]]
+                ws.cell(r_idx, badge_col).font = Font(bold=True)
         for col in ws.columns:
-            ws.column_dimensions[get_column_letter(col[0].column)].width = min(max((len(str(c.value or "")) for c in col), default=12) + 4, 58)
+            ws.column_dimensions[get_column_letter(col[0].column)].width = min(
+                max((len(str(c.value or "")) for c in col), default=12) + 4, 58
+            )
         ws.freeze_panes = "A2"
+        if rows:
+            ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
 
     fw = audit["deep_insights"]["firmware_check"]
     ws_sum = wb.active
     ws_sum.title = "Visão Geral"
-    style_sheet(ws_sum, ["Indicador", "Valor"], [
-        ["Cliente", client_name], ["Data", datetime.now().strftime("%d/%m/%Y %H:%M")],
-        ["Score de Segurança", f"{audit['score']}/100 ({audit['grade']})"], ["Fórmula", audit["formula_texto"]],
-        ["Cobertura", f"{audit['cobertura_pct']}%"], ["Hostname / Modelo", f"{parsed['hostname']} / {parsed['model']}"],
-        ["Firmware / Branch", f"{parsed['firmware']} ({fw['branch_status']})"], ["CVEs Críticos Ativos", len(fw["active_critical_cves"])],
+    overview_rows = [
+        ["Cliente", client_name],
+        ["Data", datetime.now().strftime("%d/%m/%Y %H:%M")],
+        ["Score de Segurança", f"{audit['score']}/100 ({audit['grade']})"],
+        ["Fórmula", audit["formula_texto"]],
+        ["Cobertura", f"{audit['cobertura_pct']}%"],
+        ["Hostname / Modelo", f"{parsed['hostname']} / {parsed['model']}"],
+        ["Firmware / Branch", f"{parsed['firmware']} ({fw['branch_status']})"],
+        ["CVEs Críticos Ativos", len(fw["active_critical_cves"])],
         ["Shadow Rules / VIPs Órfãos", f"{len(audit['deep_insights']['shadow_rules'])} / {len(audit['deep_insights']['orphan_vips'])}"],
-    ])
-    style_sheet(wb.create_sheet("1. Critérios do Score"), ["ID", "Pilar", "Critério", "Referência", "Status", "Pts Obtidos", "Peso Máx.", "Regra", "Evidência"],
-                [[c["id"], c["pilar"], c["criterio"], c["referencia"], c["status"], c["pontos_obtidos"], c["peso_max"], c["regra_calculo"], c["evidencia"]] for c in audit["criteria"]], badge_col=5)
-    style_sheet(wb.create_sheet("2. Melhorias e CVEs"), ["Severidade", "Categoria", "Ponto de Atenção", "Impacto", "Evidência", "Recomendação", "Correção CLI", "Referência"],
-                [[f["severidade"], f["categoria"], f["titulo"], f["linguagem_simples"], f["detalhe_tecnico"], f["recomendacao"], f["correcao_cli"], f["referencia"]] for f in audit["findings"]], badge_col=1)
-    style_sheet(wb.create_sheet("3. Interfaces e VLANs"), ["Interface", "Alias", "Papel", "SD-WAN", "VLAN ID", "Pai", "IP", "CIDR", "Allowaccess"],
-                [[i["name"], i["alias"], i["role"].upper(), "Sim" if i["sdwan_member"] else "Não", i["vlan_id"] or "—", i["parent"], i["ip"], i["cidr"], ", ".join(i["allowaccess"]) or "Nenhum"] for i in parsed["interfaces"]])
+    ]
+    if ai_summary and ai_summary.strip():
+        overview_rows.append(["Resumo / Observações do Analista", ai_summary.strip()])
+    style_sheet(ws_sum, ["Indicador", "Valor"], overview_rows)
+
+    style_sheet(
+        wb.create_sheet("1. Critérios do Score"),
+        ["ID", "Pilar", "Critério", "Referência", "Status", "Pts Obtidos", "Peso Máx.", "Regra", "Evidência"],
+        [
+            [c["id"], c["pilar"], c["criterio"], c["referencia"], c["status"], c["pontos_obtidos"], c["peso_max"], c["regra_calculo"], c["evidencia"]]
+            for c in audit["criteria"]
+        ],
+        badge_col=5,
+    )
+    style_sheet(
+        wb.create_sheet("2. Melhorias e CVEs"),
+        ["Severidade", "Categoria", "Ponto de Atenção", "Impacto", "Evidência", "Recomendação", "Correção CLI", "Referência"],
+        [
+            [f["severidade"], f["categoria"], f["titulo"], f["linguagem_simples"], f["detalhe_tecnico"], f["recomendacao"], f.get("correcao_cli", ""), f["referencia"]]
+            for f in audit["findings"]
+        ],
+        badge_col=1,
+    )
+    style_sheet(
+        wb.create_sheet("3. Interfaces e VLANs"),
+        ["Interface", "Alias", "Papel", "SD-WAN", "VLAN ID", "Pai", "IP", "CIDR", "Allowaccess"],
+        [
+            [i["name"], i["alias"], i["role"].upper(), "Sim" if i["sdwan_member"] else "Não", i["vlan_id"] or "—", i["parent"], i["ip"], i["cidr"], ", ".join(i["allowaccess"]) or "Nenhum"]
+            for i in parsed["interfaces"]
+        ],
+    )
+    style_sheet(
+        wb.create_sheet("4. Políticas de Firewall"),
+        ["ID", "Nome", "Status", "Ação", "Int. Origem", "Int. Destino", "End. Origem", "End. Destino", "Serviços", "NAT", "UTM", "SSL/SSH", "Log"],
+        [
+            [
+                p["id"],
+                p["name"],
+                "Ativa" if p["status"] == "enable" else "Desabilitada",
+                p["action"].upper(),
+                ", ".join(p["srcintf"]),
+                ", ".join(p["dstintf"]),
+                ", ".join(p["srcaddr"]),
+                ", ".join(p["dstaddr"]),
+                ", ".join(p["service"]),
+                "Sim" if p["nat"] == "enable" else "Não",
+                p.get("utm_status", "disable").upper(),
+                p.get("ssl_ssh") or "Nenhum",
+                p.get("logtraffic", "utm").upper(),
+            ]
+            for p in parsed.get("policies", [])
+        ],
+    )
 
     if not inter_vlan_df.empty:
-        style_sheet(wb.create_sheet("4. Matriz Inter-VLAN"), ["Origem \\ Destino"] + list(inter_vlan_df.columns),
-                    [[idx] + [inter_vlan_df.loc[idx, c] for c in inter_vlan_df.columns] for idx in inter_vlan_df.index])
+        style_sheet(
+            wb.create_sheet("5. Matriz Inter-VLAN"),
+            ["Origem \\ Destino"] + list(inter_vlan_df.columns),
+            [[idx] + [inter_vlan_df.loc[idx, c] for c in inter_vlan_df.columns] for idx in inter_vlan_df.index],
+        )
 
     buf = io.BytesIO()
     wb.save(buf)
