@@ -3,13 +3,13 @@ from copy import deepcopy
 from html import escape
 import json
 from pathlib import Path
-
+from ui_theme import inject_custom_css, render_empty_state, render_hero_banner
 import pandas as pd
 import requests
 import streamlit as st
 import urllib3
 from weasyprint import HTML
-
+from slides_builder import build_pptx_presentation
 from fortigate_engine import audit_fortigate, parse_fortigate_cli
 from panorama_view import render_panorama_html
 from policies_dashboard import render_policies_dashboard
@@ -33,6 +33,7 @@ st.set_page_config(
     page_icon="🛡️",
     layout="wide",
 )
+inject_custom_css()
 
 
 # ==============================================================================
@@ -391,20 +392,11 @@ with st.sidebar:
 # ==============================================================================
 # CABEÇALHO E PROCESSAMENTO
 # ==============================================================================
-st.title("🛡️ FortiAudit — Auditoria Profunda, Topologia & CVEs")
-st.caption(
-    "Suba o backup .conf, cole a saída CLI ou conecte via REST API (Somente Leitura) para gerar "
-    "Score CIS auditável, topologia automática, análise de CVEs e relatórios editáveis em PDF, DOCX e Excel."
-)
-
 raw_cli = st.session_state.get("config_raw", "")
 api_meta = st.session_state.get("api_meta", {})
 
 if not raw_cli.strip():
-    st.info(
-        "Escolha uma origem na barra lateral (**📁 .conf**, **💻 CLI** ou **🔌 API RO**) "
-        "para iniciar a auditoria do FortiGate."
-    )
+    render_empty_state()
     st.stop()
 
 parsed = parse_fortigate_cli(raw_cli)
@@ -471,6 +463,7 @@ with st.expander("✏️ Editar Relatórios (Panorama Executivo, PDF, DOCX e Exc
         type=["png", "jpg", "jpeg"],
     )
     logo_b64 = ""
+    logo_bytes = logo_file.getvalue() if logo_file is not None else None
     if logo_file is not None:
         mime = "image/png" if logo_file.name.lower().endswith(".png") else "image/jpeg"
         logo_b64 = f"data:{mime};base64,{base64.b64encode(logo_file.getvalue()).decode()}"
@@ -519,8 +512,20 @@ docx_bytes = build_docx_report(
     parsed, edited_audit, custom_client, topology_png, inter_vlan_df, combined_report_summary
 )
 xlsx_bytes = build_excel_report(parsed, edited_audit, custom_client, inter_vlan_df)
+pptx_bytes = build_pptx_presentation(
+       parsed=parsed,
+       audit=edited_audit,
+       client_name=custom_client,
+       topology_png=topology_png,
+       title=custom_title,
+       summary_text=custom_summary,
+       notes_text=custom_notes,
+       footer_text=custom_footer,
+       logo_bytes=logo_bytes,
+       policy_hits=api_meta.get("policy_hits", {}),
+   )
 
-b1, b2, b3 = st.columns(3)
+b1, b2, b3, b4= st.columns(4)
 b1.download_button(
     "📕 Baixar Relatório PDF (.pdf)",
     data=pdf_bytes,
@@ -543,6 +548,13 @@ b3.download_button(
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     width="stretch",
 )
+b4.download_button(
+       "📽️ Slides Cliente (.pptx)",
+       data=pptx_bytes,
+       file_name=f"apresentacao_fortigate_{safe_name}.pptx",
+       mime="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+       width="stretch",
+   )
 
 # ==============================================================================
 # ABAS PRINCIPAIS
