@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FortiAudit v3 — SaaS Modular de Auditoria FortiGate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/main.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== SIDEBAR ==================== -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">🛡️</div>
+        <div>
+          <div class="brand-name">FortiAudit <span style="font-size:11px;color:var(--primary);font-weight:700;">v3</span></div>
+          <div class="brand-sub">FortiGate Audit & Docs</div>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <!-- 1. Cliente Ativo -->
+        <section class="side-block">
+          <div class="side-label">
+            <span>Cliente / Unidade</span>
+            <button id="btnQuickNewClient" class="btn btn-ghost btn-xs" type="button">+ Novo</button>
+          </div>
+          <select id="sidebarClientSelect" class="select select-sm"></select>
+          <input id="sidebarClientNameInput" class="input input-sm hidden" type="text" placeholder="Nome do novo cliente..." value="Matriz" />
+        </section>
+
+        <!-- 2. Coleta FortiGate -->
+        <section class="side-block">
+          <div class="side-label">Nova Coleta FortiGate</div>
+          <div class="mode-tabs" role="tablist">
+            <button class="mode-tab active" data-mode="conf" type="button">📁 .conf</button>
+            <button class="mode-tab" data-mode="cli" type="button">💻 CLI</button>
+            <button class="mode-tab" data-mode="api" type="button">🔌 API (RO)</button>
+          </div>
+
+          <!-- Modo .conf -->
+          <div id="mode-conf" class="mode-panel active">
+            <label id="dropzone" class="dropzone" for="confFileInput">
+              <span class="dz-icon">⬆️</span>
+              <span class="dz-title">Arraste o backup .conf ou clique</span>
+              <span class="dz-sub">Aceita .conf, .txt, .log • 100% local</span>
+              <input id="confFileInput" type="file" accept=".conf,.txt,.log" hidden />
+            </label>
+          </div>
+
+          <!-- Modo CLI -->
+          <div id="mode-cli" class="mode-panel">
+            <textarea id="cliTextarea" class="textarea mono" rows="5" placeholder="get system status&#10;show full-configuration..."></textarea>
+            <button id="btnLoadCli" class="btn btn-primary btn-full btn-sm" type="button">📥 Analisar e Salvar Snapshot</button>
+            <details class="mini-details">
+              <summary>📋 Comandos SSH (Read-Only)</summary>
+              <pre class="mini-code">get system status
+show system interface
+show firewall policy
+show firewall vip
+show system sdwan
+show vpn ipsec phase1-interface
+show vpn ssl settings</pre>
+            </details>
+          </div>
+
+          <!-- Modo API RO -->
+          <div id="mode-api" class="mode-panel">
+            <div class="grid-2-tight">
+              <input id="apiHost" class="input input-sm" type="text" placeholder="IP / Host" />
+              <input id="apiPort" class="input input-sm" type="number" value="443" min="1" max="65535" />
+            </div>
+            <input id="apiVdom" class="input input-sm" type="text" value="root" placeholder="VDOM (root)" />
+            <input id="apiToken" class="input input-sm" type="password" placeholder="REST API Token (Read-Only)" />
+            <label class="check-row">
+              <input id="apiVerifySsl" type="checkbox" />
+              <span>Validar certificado SSL</span>
+            </label>
+            <button id="btnLoadApi" class="btn btn-primary btn-full btn-sm" type="button">🔌 Coletar via API (RO)</button>
+            <details class="mini-details">
+              <summary>🛡️ Como criar Token Read-Only</summary>
+              <ol class="mini-list">
+                <li><b>System → Admin Profiles</b>: crie perfil somente <i>Read</i>.</li>
+                <li><b>Administrators → REST API Admin</b>: vincule o perfil.</li>
+                <li>Restrinja <b>Trusted Hosts</b> ao seu IP local.</li>
+              </ol>
+            </details>
+          </div>
+        </section>
+
+        <!-- 3. Navegação Modular -->
+        <section class="side-block">
+          <div class="side-label">Módulos SaaS</div>
+          <nav id="mainNav" class="nav-list">
+            <button class="nav-item active" data-view="clients" type="button">
+              <span>🏢 Clientes & Histórico</span>
+              <span id="navBadgeClients" class="nav-badge">0</span>
+            </button>
+            <button class="nav-item" data-view="panorama" type="button">
+              <span>📋 Panorama Executivo</span>
+            </button>
+            <button class="nav-item" data-view="rules" type="button">
+              <span>🧱 Regras Top-Down</span>
+              <span id="navBadgeRules" class="nav-badge">0</span>
+            </button>
+            <button class="nav-item" data-view="criteria" type="button">
+              <span>📊 Critérios CIS</span>
+            </button>
+            <button class="nav-item" data-view="findings" type="button">
+              <span>🔍 Melhorias</span>
+              <span id="navBadgeFindings" class="nav-badge warn">0</span>
+            </button>
+            <button class="nav-item" data-view="topology" type="button">
+              <span>🗺️ Topologia & VLANs</span>
+            </button>
+            <button class="nav-item" data-view="firmware" type="button">
+              <span>🧬 Firmware & CVEs</span>
+              <span id="navBadgeCves" class="nav-badge danger">0</span>
+            </button>
+            <button class="nav-item" data-view="inventory" type="button">
+              <span>📦 Inventário</span>
+            </button>
+            <button class="nav-item" data-view="report_studio" type="button">
+              <span>🎬 Estúdio Relatórios</span>
+            </button>
+            <button class="nav-item" data-view="cve_sync" type="button">
+              <span>🔄 Base Local CVEs</span>
+            </button>
+          </nav>
+        </section>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>100% Local • SQLite</span>
+        <span id="healthDot" title="Status do servidor local">🟢</span>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN AREA ==================== -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="topbarTitle">FortiAudit Workspace</h1>
+          <div id="topbarMeta" class="topbar-meta">Selecione um cliente/auditoria ou importe um backup FortiGate</div>
+        </div>
+        <div class="topbar-actions">
+          <button id="btnThemeToggle" class="btn btn-ghost btn-sm" type="button" title="Alternar tema Claro/Escuro">☀️ Claro</button>
+          <div id="exportDropdown" class="dropdown hidden">
+            <button id="btnExportMenu" class="btn btn-primary btn-sm" type="button">📥 Exportar ▾</button>
+            <div id="exportMenuList" class="dropdown-menu">
+              <div class="dd-head">Relatórios Completos</div>
+              <button class="dd-item" data-export="pdf" type="button">📕 Relatório Técnico (.pdf)</button>
+              <button class="dd-item" data-export="docx" type="button">📘 Relatório Word (.docx)</button>
+              <button class="dd-item" data-export="xlsx" type="button">📊 Planilha Excel (.xlsx)</button>
+              <button class="dd-item" data-export="pptx" type="button">📽️ Apresentação Slides (.pptx)</button>
+              <div class="dd-divider"></div>
+              <div class="dd-head">Panorama & Topologia</div>
+              <button class="dd-item" data-export="panorama_pdf" type="button">📋 Panorama Executivo (.pdf)</button>
+              <button class="dd-item" data-export="panorama_html" type="button">🌐 Panorama Executivo (.html)</button>
+              <button class="dd-item" data-export="topology_png" type="button">🗺️ Topologia (.png)</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <div id="kpiBarRoot"></div>
+        <div id="appView"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Roots globais para Modais, Drawer, Toasts e Loading -->
+  <div id="modalRoot"></div>
+  <div id="drawerRoot"></div>
+  <div id="toastContainer" class="toast-container"></div>
+  <div id="loadingOverlay" class="loading-overlay hidden">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <span id="loadingText">Processando...</span>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

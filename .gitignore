@@ -7,7 +7,12 @@ __pycache__/
 *.pdf
 *.docx
 *.xlsx
+*.pptx
 *.csv
 *.html
+*.db
+*.db-wal
+*.db-shm
 !requirements.txt
+!FortiAudit/frontend/index.html
 .DS_Store

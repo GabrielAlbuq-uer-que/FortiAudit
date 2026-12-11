@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from packaging.version import InvalidVersion, Version
 
-DEFAULT_ADVISORIES_PATH = Path(__file__).parent / "fortios_advisories.json"
+DEFAULT_ADVISORIES_PATH = Path(__file__).resolve().parent.parent / "data" / "fortios_advisories.json"
 
 
 def sanitize_fortios_cli(text: str) -> str:
