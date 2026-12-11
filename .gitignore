@@ -14,5 +14,5 @@ __pycache__/
 *.db-wal
 *.db-shm
 !requirements.txt
-!FortiAudit/frontend/index.html
+!frontend/index.html
 .DS_Store

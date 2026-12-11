@@ -12,4 +12,3 @@ weasyprint>=62.0
 pillow>=10.4.0
 matplotlib>=3.9.0
 packaging>=24.1
-streamlit>=1.38.0

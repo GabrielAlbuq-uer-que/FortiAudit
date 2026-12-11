@@ -49,6 +49,7 @@ Sem Node.js, sem bundlers e sem envio de dados para nuvem, a aplicação persist
 ```text
 FortiAudit/
 ├── run.py                          # Entrypoint único (uvicorn em 127.0.0.1:8000)
+├── requirements.txt                # Dependências Python da aplicação
 ├── data/
 │   ├── fortiaudit.db               # SQLite criado automaticamente na inicialização (ignorado no git)
 │   └── fortios_advisories.json     # Base local de EoS e CVEs Fortinet PSIRT
@@ -99,7 +100,7 @@ pip install -r requirements.txt
 
 ### 3. Iniciar a aplicação
 ```bash
-python FortiAudit/run.py
+python run.py
 ```
 
 Acesse no navegador:
@@ -129,13 +130,3 @@ Acesse no navegador:
 * **Sanitização Automática:** segredos (`password`, `psksecret`, `community`, `private-key`, `ENC ...`) são mascarados no parser antes de qualquer exibição ou persistência.
 * **Tráfego Externo Estritamente Controlado:** apenas consultas públicas somente-leitura à **NVD API 2.0 / CISA KEV** (no módulo de sincronização de CVEs) e **Ollama restrito a `localhost`**.
 * **Proteção XSS no Front-end:** toda saída dinâmica no DOM passa por sanitização (`esc()`).
-
----
-
-## 📸 Capturas de Tela
-
-### Visualização das Regras
-![Visualização das Regras](docs/screenshots/Preview1-2.png)
-
-### Critérios do Score CIS
-![Critérios do Score CIS](docs/screenshots/Preview%201.png)
