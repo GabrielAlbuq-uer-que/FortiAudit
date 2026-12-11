@@ -1,0 +1,171 @@
+{
+  "updated_at": "2026-12-11",
+  "source": "NVD API 2.0 + CISA KEV (sincronização local)",
+  "branches": {
+    "6.0": {
+      "eos": "2022-09-29",
+      "status": "EoS"
+    },
+    "6.2": {
+      "eos": "2023-09-28",
+      "status": "EoS"
+    },
+    "6.4": {
+      "eos": "2024-09-30",
+      "status": "EoS"
+    },
+    "7.0": {
+      "eos": "2025-09-30",
+      "status": "EoS"
+    },
+    "7.2": {
+      "eos": "2026-09-30",
+      "status": "EoS"
+    },
+    "7.4": {
+      "eos": "2027-09-30",
+      "status": "Suportada"
+    },
+    "7.6": {
+      "eos": "2028-11-30",
+      "status": "Suportada"
+    }
+  },
+  "cves": [
+    {
+      "cve": "CVE-2024-55591",
+      "cvss": 9.8,
+      "severity": "Crítica",
+      "title": "Bypass de autenticação na interface administrativa (Node.js websocket)",
+      "module": "wan_mgmt",
+      "affected_ranges": [
+        {
+          "min": "7.0.0",
+          "max": "7.0.16",
+          "fixed": "7.0.17"
+        }
+      ],
+      "recommendation": "Atualizar FortiOS para >= 7.0.17 (ou migrar para 7.4.x) e remover gestão HTTP/HTTPS da WAN."
+    },
+    {
+      "cve": "CVE-2024-23113",
+      "cvss": 9.8,
+      "severity": "Crítica",
+      "title": "Format String RCE no daemon fgfmd (FortiManager / FGFM)",
+      "module": "fgfm",
+      "affected_ranges": [
+        {
+          "min": "7.0.0",
+          "max": "7.0.13",
+          "fixed": "7.0.14"
+        },
+        {
+          "min": "7.2.0",
+          "max": "7.2.6",
+          "fixed": "7.2.7"
+        },
+        {
+          "min": "7.4.0",
+          "max": "7.4.2",
+          "fixed": "7.4.3"
+        }
+      ],
+      "recommendation": "Atualizar FortiOS e remover 'fgfm' do allowaccess das interfaces WAN."
+    },
+    {
+      "cve": "CVE-2024-21762",
+      "cvss": 9.8,
+      "severity": "Crítica",
+      "title": "Execução remota de código (Out-of-Bounds Write) na SSL-VPN",
+      "module": "ssl_vpn",
+      "affected_ranges": [
+        {
+          "min": "6.0.0",
+          "max": "6.0.17",
+          "fixed": "6.0.18"
+        },
+        {
+          "min": "6.2.0",
+          "max": "6.2.15",
+          "fixed": "6.2.16"
+        },
+        {
+          "min": "6.4.0",
+          "max": "6.4.14",
+          "fixed": "6.4.15"
+        },
+        {
+          "min": "7.0.0",
+          "max": "7.0.13",
+          "fixed": "7.0.14"
+        },
+        {
+          "min": "7.2.0",
+          "max": "7.2.6",
+          "fixed": "7.2.7"
+        },
+        {
+          "min": "7.4.0",
+          "max": "7.4.2",
+          "fixed": "7.4.3"
+        }
+      ],
+      "recommendation": "Atualizar imediatamente para versão corrigida ou desabilitar SSL-VPN migrando para IPsec IKEv2."
+    },
+    {
+      "cve": "CVE-2023-27997",
+      "cvss": 9.8,
+      "severity": "Crítica",
+      "title": "Heap Buffer Overflow pré-autenticação na SSL-VPN (XORtigate)",
+      "module": "ssl_vpn",
+      "affected_ranges": [
+        {
+          "min": "6.0.0",
+          "max": "6.0.16",
+          "fixed": "6.0.17"
+        },
+        {
+          "min": "6.2.0",
+          "max": "6.2.13",
+          "fixed": "6.2.14"
+        },
+        {
+          "min": "6.4.0",
+          "max": "6.4.12",
+          "fixed": "6.4.13"
+        },
+        {
+          "min": "7.0.0",
+          "max": "7.0.11",
+          "fixed": "7.0.12"
+        },
+        {
+          "min": "7.2.0",
+          "max": "7.2.4",
+          "fixed": "7.2.5"
+        }
+      ],
+      "recommendation": "Atualizar FortiOS imediatamente e auditar logs da SSL-VPN."
+    },
+    {
+      "cve": "CVE-2022-40684",
+      "cvss": 9.8,
+      "severity": "Crítica",
+      "title": "Bypass de autenticação na interface administrativa HTTP/HTTPS",
+      "module": "wan_mgmt",
+      "affected_ranges": [
+        {
+          "min": "7.0.0",
+          "max": "7.0.6",
+          "fixed": "7.0.7"
+        },
+        {
+          "min": "7.2.0",
+          "max": "7.2.1",
+          "fixed": "7.2.2"
+        }
+      ],
+      "recommendation": "Atualizar FortiOS imediatamente e restringir gestão com local-in-policy e trustedhosts."
+    }
+  ]
+}
